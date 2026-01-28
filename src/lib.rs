@@ -6,6 +6,7 @@ pub fn cmakelists_path(root_dir: &std::path::Path) -> std::path::PathBuf {
     root_dir.join("CMakeLists.txt")
 }
 
+pub mod cmake;
 pub mod cli;
 
 #[cfg(test)]
