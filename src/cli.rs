@@ -4,8 +4,8 @@ use clap::Parser;
 /// Command-line options for cmake_doxygenator.
 #[derive(Debug, Parser)]
 pub struct Cli {
-    /// Path to the root CMakeLists.txt
-    pub root_file_path: PathBuf,
+    /// Path to the root directory (containing CMakeLists.txt)
+    pub root_dir: PathBuf,
 }
 
 impl Cli {
@@ -24,10 +24,10 @@ mod tests {
     use super::Cli;
 
     #[test]
-    fn parses_root_file_path() {
-        let args = ["prog", "CMakeLists.txt"];
+    fn parses_root_dir() {
+        let args = ["prog", "/path/to/project"];
         let cli = Cli::parse_from(args);
 
-        assert_eq!(cli.root_file_path.to_string_lossy(), "CMakeLists.txt");
+        assert_eq!(cli.root_dir.to_string_lossy(), "/path/to/project");
     }
 }
