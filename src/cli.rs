@@ -4,7 +4,7 @@ use clap::Parser;
 /// Command-line options for cmake_doxygenator.
 #[derive(Debug, Parser)]
 pub struct Cli {
-    /// Path to the root directory (containing CMakeLists.txt)
+    /// Path to the root directory (containing CMakeLists.txt).
     pub root_dir: PathBuf,
 }
 
@@ -17,6 +17,11 @@ impl Cli {
     {
         <Cli as Parser>::parse_from(itr)
     }
+
+    /// Enforce project rules (placeholder for now).
+    pub fn validate(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -25,9 +30,18 @@ mod tests {
 
     #[test]
     fn parses_root_dir() {
-        let args = ["prog", "/path/to/project"];
+        let args = ["prog", "my_project"];
         let cli = Cli::parse_from(args);
 
-        assert_eq!(cli.root_dir.to_string_lossy(), "/path/to/project");
+        assert_eq!(cli.root_dir.to_string_lossy(), "my_project");
+    }
+
+    #[test]
+    fn allows_absolute_root_dir() {
+        // Keep this OS-independent.
+        // On Windows: "C:\\x" absolute; on Unix: "/x" absolute.
+        let abs = if cfg!(windows) { "C:\\x" } else { "/x" };
+        let cli = Cli::parse_from(["prog", abs]);
+        assert!(cli.validate().is_ok());
     }
 }

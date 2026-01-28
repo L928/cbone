@@ -53,9 +53,30 @@ pub fn find_add_subdirectory_args(input: &str) -> Vec<String> {
     out
 }
 
+fn unquote_arg(arg: &str) -> &str {
+    let arg = arg.trim();
+    arg.strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .or_else(|| arg.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+        .unwrap_or(arg)
+}
+
+/// Parse `add_subdirectory(<arg>)` calls and return the *relative* directory
+/// argument as a path.
+///
+/// This keeps output environment-independent. You can later join it with the
+/// (possibly-absolute) root directory only when you need to read files.
+pub fn find_add_subdirectory_rel_dirs(cmakelists_content: &str) -> Vec<std::path::PathBuf> {
+    find_add_subdirectory_args(cmakelists_content)
+        .into_iter()
+        .map(|a| std::path::PathBuf::from(unquote_arg(&a)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::find_add_subdirectory_args;
+    use super::{find_add_subdirectory_args, find_add_subdirectory_rel_dirs};
+    use std::path::Path;
 
     #[test]
     fn finds_simple_calls() {
@@ -86,5 +107,18 @@ add_subdirectory(
 )
 "#;
         assert_eq!(find_add_subdirectory_args(s), vec!["third_party".to_string()]);
+    }
+
+    #[test]
+    fn parses_and_returns_relative_dirs() {
+        let s = "add_subdirectory(src)\nadd_subdirectory(\"third_party\")\n";
+        let dirs = find_add_subdirectory_rel_dirs(s);
+        assert_eq!(
+            dirs,
+            vec![
+                Path::new("src").to_path_buf(),
+                Path::new("third_party").to_path_buf()
+            ]
+        );
     }
 }
