@@ -25,6 +25,98 @@ pub struct CMakeFile {
     pub nodes: Vec<CMakeNode>,
 }
 
+/// Parse CMake content into AST structure
+pub fn parse_cmake_file(content: &str) -> CMakeFile {
+    let mut nodes = Vec::new();
+    let cleaned = remove_comments(content);
+    
+    // Parse add_subdirectory calls
+    for subdir in find_add_subdirectory_args(&cleaned) {
+        nodes.push(CMakeNode::AddSubdirectory(subdir));
+    }
+    
+    // Parse add_executable calls
+    for (name, sources) in find_add_executable_info(&cleaned) {
+        nodes.push(CMakeNode::AddExecutable { name, sources });
+    }
+    
+    // Parse add_library calls (reuse executable logic for now)
+    for (name, sources) in find_add_library_info(&cleaned) {
+        nodes.push(CMakeNode::AddLibrary { name, sources });
+    }
+    
+    CMakeFile {
+        path: std::path::PathBuf::from("CMakeLists.txt"),
+        nodes,
+    }
+}
+
+/// Parse `add_library(<name> <sources>...)` calls and return the library name and sources.
+pub fn find_add_library_info(input: &str) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+
+    let cleaned = remove_comments(input);
+
+    let haystack = cleaned;
+    let needle = "add_library";
+    let mut i = 0;
+    while let Some(pos) = haystack[i..].find(needle) {
+        let start = i + pos + needle.len();
+        // Skip whitespace
+        let mut j = start;
+        while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+            j += 1;
+        }
+        // Expect '('
+        if haystack.as_bytes().get(j) != Some(&b'(') {
+            i = start;
+            continue;
+        }
+        j += 1;
+        // Skip whitespace after '('
+        while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+            j += 1;
+        }
+        // Read library name until whitespace
+        let name_start = j;
+        while let Some(b) = haystack.as_bytes().get(j) {
+            if b.is_ascii_whitespace() || *b == b')' {
+                break;
+            }
+            j += 1;
+        }
+        if j > name_start {
+            let name = haystack[name_start..j].trim().to_string();
+            
+            // Skip whitespace after name
+            while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+                j += 1;
+            }
+            
+            // Read sources until ')'
+            let mut sources = Vec::new();
+            let source_start = j;
+            while let Some(b) = haystack.as_bytes().get(j) {
+                if *b == b')' {
+                    if source_start < j {
+                        let source_str = haystack[source_start..j].trim();
+                        if !source_str.is_empty() {
+                            sources.extend(source_str.split_whitespace().map(|s| s.to_string()));
+                        }
+                    }
+                    break;
+                }
+                j += 1;
+            }
+            
+            out.push((name, sources));
+        }
+        i = j;
+    }
+
+    out
+}
+
 /// Very small, first-step parser: find `add_subdirectory(...)` calls and return
 /// their first argument as a raw string.
 ///
@@ -167,7 +259,7 @@ pub fn find_add_executable_info(input: &str) -> Vec<(String, Vec<String>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_add_subdirectory_args, find_add_subdirectory_rel_dirs, CMakeNode, find_add_executable_info};
+    use super::{find_add_subdirectory_args, find_add_subdirectory_rel_dirs, CMakeNode, find_add_executable_info, parse_cmake_file};
     use std::path::Path;
 
     #[test]
@@ -226,6 +318,20 @@ add_subdirectory(tests)
         assert_eq!(subs.len(), 2);
         assert_eq!(subs[0], Path::new("src"));
         assert_eq!(subs[1], Path::new("tests"));
+    }
+
+    #[test]
+    fn parses_cmake_file_into_ast() {
+        let content = r#"
+add_subdirectory(src)
+add_executable(main_app main.cpp)
+add_library(utils utils.cpp)
+"#;
+        
+        // This will drive our AST parsing implementation
+        let cmake_file = parse_cmake_file(content);
+        assert_eq!(cmake_file.nodes.len(), 3);
+        assert_eq!(cmake_file.nodes[0], CMakeNode::AddSubdirectory("src".to_string()));
     }
 
     #[test]
