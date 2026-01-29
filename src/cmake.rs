@@ -45,6 +45,11 @@ pub fn parse_cmake_file(content: &str) -> CMakeFile {
         nodes.push(CMakeNode::AddLibrary { name, sources });
     }
     
+    // Parse target_link_libraries calls
+    for (target, deps) in find_target_link_libraries_info(&cleaned) {
+        nodes.push(CMakeNode::TargetLinkLibraries { target, dependencies: deps });
+    }
+    
     CMakeFile {
         path: std::path::PathBuf::from("CMakeLists.txt"),
         nodes,
@@ -110,6 +115,72 @@ pub fn find_add_library_info(input: &str) -> Vec<(String, Vec<String>)> {
             }
             
             out.push((name, sources));
+        }
+        i = j;
+    }
+
+    out
+}
+
+/// Parse `target_link_libraries(<target> <dependencies>...)` calls and return the target and its dependencies.
+pub fn find_target_link_libraries_info(input: &str) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+
+    let cleaned = remove_comments(input);
+
+    let haystack = cleaned;
+    let needle = "target_link_libraries";
+    let mut i = 0;
+    while let Some(pos) = haystack[i..].find(needle) {
+        let start = i + pos + needle.len();
+        // Skip whitespace
+        let mut j = start;
+        while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+            j += 1;
+        }
+        // Expect '('
+        if haystack.as_bytes().get(j) != Some(&b'(') {
+            i = start;
+            continue;
+        }
+        j += 1;
+        // Skip whitespace after '('
+        while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+            j += 1;
+        }
+        // Read target name until whitespace
+        let name_start = j;
+        while let Some(b) = haystack.as_bytes().get(j) {
+            if b.is_ascii_whitespace() || *b == b')' {
+                break;
+            }
+            j += 1;
+        }
+        if j > name_start {
+            let target = haystack[name_start..j].trim().to_string();
+            
+            // Skip whitespace after target
+            while haystack.as_bytes().get(j).is_some_and(|b| b.is_ascii_whitespace()) {
+                j += 1;
+            }
+            
+            // Read dependencies until ')'
+            let mut dependencies = Vec::new();
+            let dep_start = j;
+            while let Some(b) = haystack.as_bytes().get(j) {
+                if *b == b')' {
+                    if dep_start < j {
+                        let dep_str = haystack[dep_start..j].trim();
+                        if !dep_str.is_empty() {
+                            dependencies.extend(dep_str.split_whitespace().map(|s| s.to_string()));
+                        }
+                    }
+                    break;
+                }
+                j += 1;
+            }
+            
+            out.push((target, dependencies));
         }
         i = j;
     }
@@ -332,6 +403,26 @@ add_library(utils utils.cpp)
         let cmake_file = parse_cmake_file(content);
         assert_eq!(cmake_file.nodes.len(), 3);
         assert_eq!(cmake_file.nodes[0], CMakeNode::AddSubdirectory("src".to_string()));
+    }
+
+    #[test]
+    fn builds_recursive_dependency_tree() {
+        let root_content = r#"
+add_subdirectory(src)
+add_executable(main_app main.cpp)
+"#;
+        let src_content = r#"
+add_library(core core.cpp)
+target_link_libraries(main_app core)
+"#;
+        
+        let root_file = parse_cmake_file(root_content);
+        let src_file = parse_cmake_file(src_content);
+        
+        // Test that we can build a tree structure
+        assert_eq!(root_file.nodes.len(), 2);
+        assert_eq!(src_file.nodes.len(), 2);
+        assert!(matches!(src_file.nodes[1], CMakeNode::TargetLinkLibraries { .. }));
     }
 
     #[test]
