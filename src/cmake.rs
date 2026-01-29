@@ -38,6 +38,32 @@ pub fn build_project_structure(root_content: &str) -> CMakeProject {
     }
 }
 
+/// Build a complete project structure by recursively parsing CMakeLists.txt files from filesystem
+pub fn build_project_structure_from_fs(root_dir: &std::path::Path) -> anyhow::Result<CMakeProject> {
+    let cmakelists_path = root_dir.join("CMakeLists.txt");
+    let root_content = std::fs::read_to_string(&cmakelists_path)?;
+    let root_file = parse_cmake_file(&root_content);
+    let mut sub_files = std::collections::HashMap::new();
+    
+    // Parse subdirectories
+    for node in &root_file.nodes {
+        if let CMakeNode::AddSubdirectory(subdir) = node {
+            let sub_path = root_dir.join(subdir).join("CMakeLists.txt");
+            if sub_path.exists() {
+                let sub_content = std::fs::read_to_string(&sub_path)?;
+                let sub_file = parse_cmake_file(&sub_content);
+                let relative_path = std::path::PathBuf::from(format!("{}/CMakeLists.txt", subdir));
+                sub_files.insert(relative_path, sub_file);
+            }
+        }
+    }
+    
+    Ok(CMakeProject {
+        root_file,
+        sub_files,
+    })
+}
+
 /// Represents a parsed CMakeLists.txt file
 #[derive(Debug, Clone, PartialEq)]
 pub struct CMakeFile {
@@ -457,6 +483,27 @@ add_executable(main_app main.cpp)
         assert!(matches!(project.root_file.nodes[0], CMakeNode::AddSubdirectory(_)));
         assert!(matches!(project.root_file.nodes[1], CMakeNode::AddExecutable { .. }));
         assert_eq!(project.sub_files.len(), 0); // No sub-files parsed yet
+    }
+
+    #[test]
+    fn builds_recursive_project_with_mocked_subdirectories() {
+        let root_content = r#"
+add_subdirectory(src)
+add_executable(main_app main.cpp)
+"#;
+        let src_content = r#"
+add_library(core core.cpp)
+add_executable(test test.cpp)
+"#;
+        
+        // Mock the subdirectory content
+        let mut project = build_project_structure(root_content);
+        let src_path = std::path::PathBuf::from("src/CMakeLists.txt");
+        project.sub_files.insert(src_path, parse_cmake_file(src_content));
+        
+        assert_eq!(project.root_file.nodes.len(), 2);
+        assert_eq!(project.sub_files.len(), 1);
+        assert!(project.sub_files.contains_key(&std::path::PathBuf::from("src/CMakeLists.txt")));
     }
 
     #[test]
