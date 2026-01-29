@@ -8,6 +8,7 @@ pub fn cmakelists_path(root_dir: &std::path::Path) -> std::path::PathBuf {
 
 pub mod cmake;
 pub mod cli;
+pub mod tree;
 
 #[cfg(test)]
 mod tests {

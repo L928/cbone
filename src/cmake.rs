@@ -18,6 +18,26 @@ pub enum CMakeNode {
     TargetLinkLibraries { target: String, dependencies: Vec<String> },
 }
 
+/// Represents a complete CMake project structure
+#[derive(Debug, Clone, PartialEq)]
+pub struct CMakeProject {
+    pub root_file: CMakeFile,
+    pub sub_files: std::collections::HashMap<std::path::PathBuf, CMakeFile>,
+}
+
+/// Build a complete project structure by recursively parsing CMakeLists.txt files
+pub fn build_project_structure(root_content: &str) -> CMakeProject {
+    let root_file = parse_cmake_file(root_content);
+    let sub_files = std::collections::HashMap::new();
+    
+    // For now, just create the structure without actual file I/O
+    // We'll add recursive parsing in the next step
+    CMakeProject {
+        root_file,
+        sub_files,
+    }
+}
+
 /// Represents a parsed CMakeLists.txt file
 #[derive(Debug, Clone, PartialEq)]
 pub struct CMakeFile {
@@ -330,7 +350,7 @@ pub fn find_add_executable_info(input: &str) -> Vec<(String, Vec<String>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_add_subdirectory_args, find_add_subdirectory_rel_dirs, CMakeNode, find_add_executable_info, parse_cmake_file};
+    use super::{find_add_subdirectory_args, find_add_subdirectory_rel_dirs, CMakeNode, find_add_executable_info, parse_cmake_file, build_project_structure};
     use std::path::Path;
 
     #[test]
@@ -423,6 +443,20 @@ target_link_libraries(main_app core)
         assert_eq!(root_file.nodes.len(), 2);
         assert_eq!(src_file.nodes.len(), 2);
         assert!(matches!(src_file.nodes[1], CMakeNode::TargetLinkLibraries { .. }));
+    }
+
+    #[test]
+    fn builds_complete_project_structure() {
+        let root_content = r#"
+add_subdirectory(src)
+add_executable(main_app main.cpp)
+"#;
+        
+        let project = build_project_structure(root_content);
+        assert_eq!(project.root_file.nodes.len(), 2);
+        assert!(matches!(project.root_file.nodes[0], CMakeNode::AddSubdirectory(_)));
+        assert!(matches!(project.root_file.nodes[1], CMakeNode::AddExecutable { .. }));
+        assert_eq!(project.sub_files.len(), 0); // No sub-files parsed yet
     }
 
     #[test]
