@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 use clap::Parser;
 
-/// Command-line options for cmake_doxygenator.
+/// Command-line options for cbone.
 #[derive(Debug, Parser)]
+#[command(name = "cbone")]
+#[command(about = "cbone - cmake backbone", long_about = None)]
 pub struct Cli {
     /// Path to the root directory (containing CMakeLists.txt).
     pub root_dir: PathBuf,
